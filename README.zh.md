@@ -10,14 +10,15 @@
 智能体喜欢把命令包进 `timeout 25`，或者用 `sleep 1` 循环等待。前者会把操作
 从中间截断：停 docker 停在半路，下一步面对半完成的状态，而退出码已经丢了。
 后者把时间浪费在等待上，而不是检查结果。光在指令里劝说并不总是管用——在同一
-步里给出带原因和替代做法的拒绝，才管用。
+步里给出带原因和替代做法的拒绝，才管用。五秒以内的暂停会放行：日常命令序列
+依赖它，禁止它只会换来额外的改写和额外的模型请求。
 
 ## 拦截什么
 
 | 工具 | 条件 | 为什么拒绝 |
 |---|---|---|
-| `bash`、`pwsh` | `timeout N cmd` | 短期限把操作从中间截断，退出码丢失。 |
-| `bash`、`pwsh` | `sleep N` | 用循环等待代替检查结果。 |
+| `bash`、`pwsh` | `timeout N cmd`，且 N 大于 5 秒 | 长期限把操作从中间截断，退出码丢失。 |
+| `bash`、`pwsh` | `sleep N`，且 N 大于 5 秒 | 用循环等待代替检查结果。 |
 | `job_output` | `wait: true` 且 `timeout_ms` 大于 15000 | 阻塞等待就是拆成几段的十分钟。后台任务结束时 DSH 会自己报告。 |
 | `wait_agent` | `timeout_ms` 大于 15000 | 完成通知会在下一轮到来，干等没有意义。 |
 
@@ -50,7 +51,7 @@ node -e "import('./index.js').then(m => console.log(m.inspectCommand('docker ps 
 
 ## 边界
 
-- 不解析引号内的文本：`grep "timeout 5"` 同样会被拒绝，虽然那只是搜索。代价
+- 不解析引号内的文本：`grep "timeout 30"` 同样会被拒绝，虽然那只是搜索。代价
   是一次改写调用。
 - 插件不改模型传给 `bash` 的 `timeoutMs` 参数。这个上限在 profile 补丁里
   （`bash-sandbox.maxTimeoutMs`）。

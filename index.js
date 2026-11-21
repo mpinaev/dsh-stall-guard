@@ -1,15 +1,17 @@
 /**
- * stall-guard — отклоняет вызовы агента, которые ставят себе срок
- * (`timeout N`), ждут циклом (`sleep`) или блокируются на ожидании
+ * stall-guard — отклоняет вызовы агента, которые ставят себе долгий срок
+ * (`timeout N`), спят дольше пяти секунд или блокируются на ожидании
  * дольше нескольких секунд.
  *
- * Зачем: короткий `timeout` рвёт операцию на середине — остановка docker
+ * Зачем: долгий `timeout` рвёт операцию на середине — остановка docker
  * бросается на полпути, следом идёт удаление файлов живого движка, и никто
  * не замечает, что предыдущий шаг не состоялся. А `sleep` в цикле тратит
  * время впустую вместо проверки результата.
  *
  * Гейт нужен потому, что правило в AGENTS.md модель выполняет не всегда:
  * отказ виден в том же шаге, где команда, и модель сразу переписывает вызов.
+ * Короткая пауза до пяти секунд пропускается: на ней держится обычная
+ * последовательность команд, и запрет на неё стоил бы лишних шагов модели.
  */
 
 /** Имя Cordis-плагина. */
@@ -18,26 +20,41 @@ export const name = 'stall-guard'
 /** Проверка стоит на конвейере инструментов. */
 export const inject = ['tools']
 
-/**
- * `timeout 25`, `timeout -k 5 25`, в том числе внутри кавычек у `ssh host '...'`.
- * Строчное написание — намеренно: `ConnectTimeout=5` и `TimeoutStopSec=` не
- * ловятся, потому что там другая буква и нет пробела перед числом.
- */
-const TIMEOUT_WRAPPER = /(?:^|[\s;&|('"[\]])(?:timeout)\s+(?:-[A-Za-z]+\s+)*\d/
+/** Сколько секунд ожидания считается проверкой, а не простоем. */
+export const SHORT_WAIT_SECONDS = 5
 
-/** `sleep 1`, `sleep 0.5`, в том числе в середине строки после `;` или `&&`. */
-const SLEEP = /(?:^|[\s;&|('"[\]])(?:sleep)\s+\d/
+/**
+ * Слово `timeout` с обязательным пробелом и числом после него, в том числе
+ * внутри кавычек у `ssh host '...'`. Строчное написание — намеренно:
+ * `ConnectTimeout=5` и `TimeoutStopSec=` не ловятся, потому что там другая
+ * буква и нет пробела перед числом.
+ */
+const TIMEOUT_WORD = /(?:^|[\s;&|('"[\]])(timeout)(?=\s)/g
+
+/** Слово `sleep` с числом после него, в том числе после `;` или `&&`. */
+const SLEEP_WORD = /(?:^|[\s;&|('"[\]])(sleep)(?=\s)/g
+
+/** Срок вида `5`, `0.5`, `5s`, `2m`, `1h`. */
+const DURATION = /^(\d+(?:\.\d+)?)([smhd]?)$/i
+
+const UNIT_SECONDS = { '': 1, s: 1, m: 60, h: 3600, d: 86400 }
+
+/** Ключи `timeout`, у которых значение идёт отдельным словом. */
+const TIMEOUT_OPTION_TAKES_VALUE = /^(?:-k|--kill-after|-s|--signal)$/
 
 const TIMEOUT_REASON =
-  'Команда отклонена: в ней есть `timeout N`. Произвольный срок обрывает операцию на ' +
-  'середине и оставляет систему в неизвестном состоянии, а код возврата при этом теряется. ' +
-  'Убери `timeout`: systemctl и docker сами ждут завершения. Если команда действительно может ' +
-  'зависнуть, запусти её в фоне (`run_in_background: true`) и забери вывод через `job_output`.'
+  `Команда отклонена: \`timeout\` со сроком больше ${SHORT_WAIT_SECONDS} секунд. ` +
+  'Долгий срок обрывает операцию на середине и оставляет систему в неизвестном состоянии, ' +
+  'а код возврата при этом теряется. Поставь срок не больше ' +
+  `${SHORT_WAIT_SECONDS} секунд или убери его совсем: systemctl и docker сами ждут ` +
+  'завершения. Если команда действительно может зависнуть, запусти её в фоне ' +
+  '(`run_in_background: true`) и забери вывод через `job_output`.'
 
 const SLEEP_REASON =
-  'Команда отклонена: в ней есть `sleep`. Ожидание циклом запрещено. Запусти работу в фоне ' +
-  '(`run_in_background: true`) и проверь результат через `job_output`, либо используй ' +
-  'блокирующую команду вместо цикла со сном.'
+  `Команда отклонена: \`sleep\` дольше ${SHORT_WAIT_SECONDS} секунд. ` +
+  'Ожидание циклом запрещено. Запусти работу в фоне (`run_in_background: true`) и ' +
+  'проверь результат через `job_output`, либо используй блокирующую команду вместо ' +
+  `цикла со сном. Пауза до ${SHORT_WAIT_SECONDS} секунд разрешена.`
 
 /** Короткий опрос фоновой задачи: до 15 секунд — это проверка, а не ожидание. */
 const QUICK_WAIT_MS = 15000
@@ -49,13 +66,64 @@ const JOB_WAIT_REASON =
   'Быстрая проверка допустима: `wait: true` с `timeout_ms` не больше 15000.'
 
 /**
+ * Разбирает один срок в секундах.
+ * @param {string} token слово из команды, возможно с точкой с запятой на конце
+ * @returns {number|undefined} секунды или undefined, когда это не срок
+ */
+export function parseDuration(token) {
+  const clean = token.replace(/[;&|)"'`]+$/, '')
+  const match = DURATION.exec(clean)
+  if (match === null) return
+  return Number(match[1]) * UNIT_SECONDS[match[2].toLowerCase()]
+}
+
+/**
+ * Срок у `timeout`, стоящий после слова: `timeout 5 cmd`,
+ * `timeout -k 2 5 cmd`, `timeout --kill-after=2 5 cmd`.
+ * @param {string} rest текст команды сразу после слова `timeout`
+ * @returns {number|undefined} секунды или undefined, когда срока нет
+ */
+function timeoutSeconds(rest) {
+  const tokens = rest.split(/\s+/).filter(Boolean)
+  let index = 0
+  while (index < tokens.length && tokens[index].startsWith('-')) {
+    index += TIMEOUT_OPTION_TAKES_VALUE.test(tokens[index]) ? 2 : 1
+  }
+  const token = tokens[index]
+  return token === undefined ? undefined : parseDuration(token)
+}
+
+/**
+ * Сумма сроков у `sleep`: GNU sleep принимает несколько чисел подряд.
+ * @param {string} rest текст команды сразу после слова `sleep`
+ * @returns {number} секунды ожидания, 0 когда срока нет
+ */
+function sleepSeconds(rest) {
+  let total = 0
+  for (const token of rest.split(/\s+/)) {
+    if (!token) continue
+    const value = parseDuration(token)
+    if (value === undefined) break
+    total += value
+  }
+  return total
+}
+
+/**
  * Проверяет текст команды и возвращает причину отказа.
  * @param {string} command командная строка из аргументов инструмента
  * @returns {string|undefined} причина отказа или undefined, когда команда чистая
  */
 export function inspectCommand(command) {
-  if (TIMEOUT_WRAPPER.test(command)) return TIMEOUT_REASON
-  if (SLEEP.test(command)) return SLEEP_REASON
+  if (typeof command !== 'string') return
+  for (const match of command.matchAll(TIMEOUT_WORD)) {
+    const seconds = timeoutSeconds(command.slice(match.index + match[0].length))
+    if (seconds !== undefined && seconds > SHORT_WAIT_SECONDS) return TIMEOUT_REASON
+  }
+  for (const match of command.matchAll(SLEEP_WORD)) {
+    const seconds = sleepSeconds(command.slice(match.index + match[0].length))
+    if (seconds > SHORT_WAIT_SECONDS) return SLEEP_REASON
+  }
 }
 
 /**
@@ -94,9 +162,7 @@ export function apply(ctx) {
     const args = exec.arguments
     if (!args || typeof args !== 'object') return
     if (exec.name === 'bash' || exec.name === 'pwsh') {
-      const command = args.command
-      if (typeof command !== 'string') return
-      return inspectCommand(command)
+      return inspectCommand(args.command)
     }
     if (exec.name === 'job_output') return inspectJobOutput(args)
     if (exec.name === 'wait_agent') return inspectWaitAgent(args)
