@@ -51,10 +51,11 @@ const TIMEOUT_REASON =
   '(`run_in_background: true`) и забери вывод через `job_output`.'
 
 const SLEEP_REASON =
-  `Команда отклонена: \`sleep\` дольше ${SHORT_WAIT_SECONDS} секунд. ` +
-  'Ожидание циклом запрещено. Запусти работу в фоне (`run_in_background: true`) и ' +
-  'проверь результат через `job_output`, либо используй блокирующую команду вместо ' +
-  `цикла со сном. Пауза до ${SHORT_WAIT_SECONDS} секунд разрешена.`
+  `Команда отклонена: суммарная пауза \`sleep\` в ней дольше ${SHORT_WAIT_SECONDS} секунд. ` +
+  'Ожидание циклом запрещено, и деление паузы на части не помогает: считается сумма всех ' +
+  '`sleep` в команде. Запусти работу в фоне (`run_in_background: true`) и проверь результат ' +
+  `через \`job_output\`, либо используй блокирующую команду вместо цикла со сном. Пауза до ` +
+  `${SHORT_WAIT_SECONDS} секунд разрешена.`
 
 /** Короткий опрос фоновой задачи: до 15 секунд — это проверка, а не ожидание. */
 const QUICK_WAIT_MS = 15000
@@ -111,19 +112,22 @@ function sleepSeconds(rest) {
 
 /**
  * Проверяет текст команды и возвращает причину отказа.
+ * Паузы `sleep` складываются по всей команде: `sleep 5; sleep 5` — это десять
+ * секунд простоя, и деление паузы на части обходом не считается.
  * @param {string} command командная строка из аргументов инструмента
  * @returns {string|undefined} причина отказа или undefined, когда команда чистая
  */
 export function inspectCommand(command) {
   if (typeof command !== 'string') return
+  let totalSleep = 0
   for (const match of command.matchAll(TIMEOUT_WORD)) {
     const seconds = timeoutSeconds(command.slice(match.index + match[0].length))
     if (seconds !== undefined && seconds > SHORT_WAIT_SECONDS) return TIMEOUT_REASON
   }
   for (const match of command.matchAll(SLEEP_WORD)) {
-    const seconds = sleepSeconds(command.slice(match.index + match[0].length))
-    if (seconds > SHORT_WAIT_SECONDS) return SLEEP_REASON
+    totalSleep += sleepSeconds(command.slice(match.index + match[0].length))
   }
+  if (totalSleep > SHORT_WAIT_SECONDS) return SLEEP_REASON
 }
 
 /**

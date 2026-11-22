@@ -21,7 +21,7 @@ lean on it, and banning it would cost extra rewrites and extra model requests.
 | Tool | Condition | Why it is refused |
 |---|---|---|
 | `bash`, `pwsh` | `timeout N cmd` with N above 5 seconds | A long deadline tears the operation apart and loses the exit code. |
-| `bash`, `pwsh` | `sleep N` with N above 5 seconds | Waiting in a loop instead of checking the result. |
+| `bash`, `pwsh` | `sleep` summing above 5 seconds | Waiting in a loop instead of checking the result; every pause in the command counts. |
 | `job_output` | `wait: true` with `timeout_ms` above 15000 | A blocking wait is the same ten minutes, split into pieces. DSH reports a background job's completion by itself. |
 | `wait_agent` | `timeout_ms` above 15000 | The completion notice arrives in a later turn; waiting adds nothing. |
 
