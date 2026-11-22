@@ -1,6 +1,6 @@
 /**
  * stall-guard — отклоняет вызовы агента, которые ставят себе долгий срок
- * (`timeout N`), спят дольше пяти секунд или блокируются на ожидании
+ * (`timeout N`), спят дольше минуты или блокируются на ожидании
  * дольше нескольких секунд.
  *
  * Зачем: долгий `timeout` рвёт операцию на середине — остановка docker
@@ -10,8 +10,8 @@
  *
  * Гейт нужен потому, что правило в AGENTS.md модель выполняет не всегда:
  * отказ виден в том же шаге, где команда, и модель сразу переписывает вызов.
- * Короткая пауза до пяти секунд пропускается: на ней держится обычная
- * последовательность команд, и запрет на неё стоил бы лишних шагов модели.
+ * Пауза до минуты пропускается: на ней держится обычная последовательность
+ * команд, и запрет на неё стоил бы лишних шагов модели и лишних запросов.
  */
 
 /** Имя Cordis-плагина. */
@@ -20,8 +20,8 @@ export const name = 'stall-guard'
 /** Проверка стоит на конвейере инструментов. */
 export const inject = ['tools']
 
-/** Сколько секунд ожидания считается проверкой, а не простоем. */
-export const SHORT_WAIT_SECONDS = 5
+/** Сколько секунд срока и паузы ещё считаются проверкой, а не простоем. */
+export const WAIT_LIMIT_SECONDS = 60
 
 /**
  * Слово `timeout` с обязательным пробелом и числом после него, в том числе
@@ -43,19 +43,19 @@ const UNIT_SECONDS = { '': 1, s: 1, m: 60, h: 3600, d: 86400 }
 const TIMEOUT_OPTION_TAKES_VALUE = /^(?:-k|--kill-after|-s|--signal)$/
 
 const TIMEOUT_REASON =
-  `Команда отклонена: \`timeout\` со сроком больше ${SHORT_WAIT_SECONDS} секунд. ` +
+  `Команда отклонена: \`timeout\` со сроком больше ${WAIT_LIMIT_SECONDS} секунд. ` +
   'Долгий срок обрывает операцию на середине и оставляет систему в неизвестном состоянии, ' +
   'а код возврата при этом теряется. Поставь срок не больше ' +
-  `${SHORT_WAIT_SECONDS} секунд или убери его совсем: systemctl и docker сами ждут ` +
+  `${WAIT_LIMIT_SECONDS} секунд или убери его совсем: systemctl и docker сами ждут ` +
   'завершения. Если команда действительно может зависнуть, запусти её в фоне ' +
   '(`run_in_background: true`) и забери вывод через `job_output`.'
 
 const SLEEP_REASON =
-  `Команда отклонена: суммарная пауза \`sleep\` в ней дольше ${SHORT_WAIT_SECONDS} секунд. ` +
+  `Команда отклонена: суммарная пауза \`sleep\` в ней дольше ${WAIT_LIMIT_SECONDS} секунд. ` +
   'Ожидание циклом запрещено, и деление паузы на части не помогает: считается сумма всех ' +
   '`sleep` в команде. Запусти работу в фоне (`run_in_background: true`) и проверь результат ' +
   `через \`job_output\`, либо используй блокирующую команду вместо цикла со сном. Пауза до ` +
-  `${SHORT_WAIT_SECONDS} секунд разрешена.`
+  `${WAIT_LIMIT_SECONDS} секунд разрешена.`
 
 /** Короткий опрос фоновой задачи: до 15 секунд — это проверка, а не ожидание. */
 const QUICK_WAIT_MS = 15000
@@ -122,12 +122,12 @@ export function inspectCommand(command) {
   let totalSleep = 0
   for (const match of command.matchAll(TIMEOUT_WORD)) {
     const seconds = timeoutSeconds(command.slice(match.index + match[0].length))
-    if (seconds !== undefined && seconds > SHORT_WAIT_SECONDS) return TIMEOUT_REASON
+    if (seconds !== undefined && seconds > WAIT_LIMIT_SECONDS) return TIMEOUT_REASON
   }
   for (const match of command.matchAll(SLEEP_WORD)) {
     totalSleep += sleepSeconds(command.slice(match.index + match[0].length))
   }
-  if (totalSleep > SHORT_WAIT_SECONDS) return SLEEP_REASON
+  if (totalSleep > WAIT_LIMIT_SECONDS) return SLEEP_REASON
 }
 
 /**
