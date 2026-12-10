@@ -1,7 +1,8 @@
 /**
  * stall-guard — отклоняет вызовы агента, которые ставят себе долгий срок
- * (`timeout N`), спят дольше минуты или блокируются на ожидании
- * дольше нескольких секунд.
+ * (`timeout N`), спят дольше двух секунд или блокируются на ожидании
+ * дольше нескольких секунд. Сумма сроков и пауз в одной команде считается
+ * вместе: `sleep 1; timeout 30 cmd` — это тридцать одна секунда ожидания.
  *
  * Зачем: долгий `timeout` рвёт операцию на середине — остановка docker
  * бросается на полпути, следом идёт удаление файлов живого движка, и никто
@@ -10,8 +11,8 @@
  *
  * Гейт нужен потому, что правило в AGENTS.md модель выполняет не всегда:
  * отказ виден в том же шаге, где команда, и модель сразу переписывает вызов.
- * Пауза до минуты пропускается: на ней держится обычная последовательность
- * команд, и запрет на неё стоил бы лишних шагов модели и лишних запросов.
+ * Пороги взяты из того же правила: пауза не дольше двух секунд, срок не
+ * дольше тридцати, сумма — не дольше тридцати.
  */
 
 /** Имя Cordis-плагина. */
@@ -20,8 +21,14 @@ export const name = 'stall-guard'
 /** Проверка стоит на конвейере инструментов. */
 export const inject = ['tools']
 
-/** Сколько секунд срока и паузы ещё считаются проверкой, а не простоем. */
-export const WAIT_LIMIT_SECONDS = 60
+/** Предел паузы `sleep`: дольше двух секунд — простой, а не проверка. */
+export const SLEEP_LIMIT_SECONDS = 2
+
+/** Предел срока `timeout`: дольше тридцати секунд — риск оборвать операцию. */
+export const TIMEOUT_LIMIT_SECONDS = 30
+
+/** Предел суммарного ожидания: все `sleep` плюс все сроки `timeout`. */
+export const TOTAL_WAIT_LIMIT_SECONDS = 30
 
 /**
  * Слово `timeout` с обязательным пробелом и числом после него, в том числе
@@ -43,19 +50,24 @@ const UNIT_SECONDS = { '': 1, s: 1, m: 60, h: 3600, d: 86400 }
 const TIMEOUT_OPTION_TAKES_VALUE = /^(?:-k|--kill-after|-s|--signal)$/
 
 const TIMEOUT_REASON =
-  `Команда отклонена: \`timeout\` со сроком больше ${WAIT_LIMIT_SECONDS} секунд. ` +
+  `Команда отклонена: \`timeout\` со сроком больше ${TIMEOUT_LIMIT_SECONDS} секунд. ` +
   'Долгий срок обрывает операцию на середине и оставляет систему в неизвестном состоянии, ' +
   'а код возврата при этом теряется. Поставь срок не больше ' +
-  `${WAIT_LIMIT_SECONDS} секунд или убери его совсем: systemctl и docker сами ждут ` +
+  `${TIMEOUT_LIMIT_SECONDS} секунд или убери его совсем: systemctl и docker сами ждут ` +
   'завершения. Если команда действительно может зависнуть, запусти её в фоне ' +
   '(`run_in_background: true`) и забери вывод через `job_output`.'
 
 const SLEEP_REASON =
-  `Команда отклонена: суммарная пауза \`sleep\` в ней дольше ${WAIT_LIMIT_SECONDS} секунд. ` +
-  'Ожидание циклом запрещено, и деление паузы на части не помогает: считается сумма всех ' +
-  '`sleep` в команде. Запусти работу в фоне (`run_in_background: true`) и проверь результат ' +
-  `через \`job_output\`, либо используй блокирующую команду вместо цикла со сном. Пауза до ` +
-  `${WAIT_LIMIT_SECONDS} секунд разрешена.`
+  `Команда отклонена: пауза \`sleep\` в ней дольше ${SLEEP_LIMIT_SECONDS} секунд. ` +
+  'Сон — не проверка: деление паузы на части не помогает, считается сумма всех ' +
+  '`sleep` в команде. Проверь состояние командой (`ps`, `tail`, `docker ps`) или запусти ' +
+  'работу в фоне (`run_in_background: true`) и забери вывод через `job_output`.'
+
+const TOTAL_WAIT_REASON =
+  `Команда отклонена: суммарное ожидание (\`sleep\` плюс сроки \`timeout\`) больше ` +
+  `${TOTAL_WAIT_LIMIT_SECONDS} секунд. Каждый срок и каждая пауза по отдельности могут быть ` +
+  'короткими, но вместе они держат шаг в простое. Убери `timeout` и `sleep`, проверь ' +
+  'результат командой или запусти работу в фоне (`run_in_background: true`).'
 
 /** Короткий опрос фоновой задачи: до 15 секунд — это проверка, а не ожидание. */
 const QUICK_WAIT_MS = 15000
@@ -112,22 +124,28 @@ function sleepSeconds(rest) {
 
 /**
  * Проверяет текст команды и возвращает причину отказа.
- * Паузы `sleep` складываются по всей команде: `sleep 5; sleep 5` — это десять
- * секунд простоя, и деление паузы на части обходом не считается.
+ * Паузы `sleep` складываются по всей команде: `sleep 1; sleep 2` — это три
+ * секунды простоя, и деление паузы на части обходом не считается. Сроки
+ * `timeout` тоже складываются и прибавляются к паузам: суммарное ожидание
+ * ограничено отдельным порогом.
  * @param {string} command командная строка из аргументов инструмента
  * @returns {string|undefined} причина отказа или undefined, когда команда чистая
  */
 export function inspectCommand(command) {
   if (typeof command !== 'string') return
-  let totalSleep = 0
+  let totalTimeout = 0
   for (const match of command.matchAll(TIMEOUT_WORD)) {
     const seconds = timeoutSeconds(command.slice(match.index + match[0].length))
-    if (seconds !== undefined && seconds > WAIT_LIMIT_SECONDS) return TIMEOUT_REASON
+    if (seconds === undefined) continue
+    if (seconds > TIMEOUT_LIMIT_SECONDS) return TIMEOUT_REASON
+    totalTimeout += seconds
   }
+  let totalSleep = 0
   for (const match of command.matchAll(SLEEP_WORD)) {
     totalSleep += sleepSeconds(command.slice(match.index + match[0].length))
   }
-  if (totalSleep > WAIT_LIMIT_SECONDS) return SLEEP_REASON
+  if (totalSleep > SLEEP_LIMIT_SECONDS) return SLEEP_REASON
+  if (totalTimeout + totalSleep > TOTAL_WAIT_LIMIT_SECONDS) return TOTAL_WAIT_REASON
 }
 
 /**

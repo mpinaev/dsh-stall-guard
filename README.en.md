@@ -13,15 +13,17 @@ first tears an operation apart in the middle: a docker stop is abandoned
 halfway, the next step works with a half-done state, and the exit code is lost.
 The second burns time instead of checking the result. Instructions alone do not
 always cure it — a refusal in the step itself, with a reason and a replacement
-action, does. A pause of up to one minute passes: everyday command sequences lean on
-it, and banning it would cost extra rewrites and extra model requests.
+action, does. A pause of up to two seconds and a deadline of up to thirty pass:
+short checks carry everyday command sequences. Anything longer is cut — alone
+and as the sum of deadlines and pauses in one command.
 
 ## What it blocks
 
 | Tool | Condition | Why it is refused |
 |---|---|---|
-| `bash`, `pwsh` | `timeout N cmd` with N above one minute | A long deadline tears the operation apart and loses the exit code. |
-| `bash`, `pwsh` | `sleep` summing above one minute | Waiting in a loop instead of checking the result; every pause in the command counts. |
+| `bash`, `pwsh` | `timeout N cmd` with N above thirty seconds | A long deadline tears the operation apart and loses the exit code. |
+| `bash`, `pwsh` | `sleep` summing above two seconds | Sleeping instead of checking the result; every pause in the command counts. |
+| `bash`, `pwsh` | every `sleep` plus every `timeout` deadline summing above thirty seconds | Even short deadlines and pauses together keep the step idle. |
 | `job_output` | `wait: true` with `timeout_ms` above 15000 | A blocking wait is the same ten minutes, split into pieces. DSH reports a background job's completion by itself. |
 | `wait_agent` | `timeout_ms` above 15000 | The completion notice arrives in a later turn; waiting adds nothing. |
 
