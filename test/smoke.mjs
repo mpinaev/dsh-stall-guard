@@ -122,7 +122,7 @@ async function main() {
 
   console.log('manifest')
   eq('name', manifest.name, '@mpinaev/dsh-stall-guard')
-  eq('version', manifest.version, '0.2.0')
+  eq('version', manifest.version, '0.2.1')
   eq('host entry', manifest.exports['.'], './index.js')
   eq('client entry', manifest.exports['./client'], './client.js')
   eq('bundle patch declared', manifest.dsh.bundle.patch, './cordis.patch.yml')
@@ -194,7 +194,7 @@ async function main() {
     eq('agent counter', answer.body.counts.wait_agent, 1)
     eq('quiet kinds stay zero', answer.body.counts.total, 0)
     eq('enabled by default', answer.body.enabled, true)
-    eq('version exposed', answer.body.version, '0.2.0')
+    eq('version exposed', answer.body.version, manifest.version)
     ok('no state path in payload', answer.body.stateFile === undefined)
 
     console.log('panel routes')

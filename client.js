@@ -170,7 +170,9 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
   function smallButtonStyle() {
     return {
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      minWidth: '22px', height: '20px', padding: '0 5px', borderRadius: '5px', cursor: 'pointer',
+      minWidth: '22px', height: '20px', padding: '0 5px', cursor: 'pointer',
+      /* Мелкая кнопка темы: --dsw-radius-sm (8px). */
+      borderRadius: 'var(--dsw-radius-sm, 8px)',
       border: '1px solid ' + SEPARATOR, background: 'transparent',
       color: MUTED, fontSize: '11px', lineHeight: '14px',
     }
@@ -249,7 +251,8 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
         position: 'absolute', zIndex: 40, minWidth: '250px',
         top: '26px', right: 0,
         background: PANEL_BG, color: TEXT,
-        border: '1px solid ' + SEPARATOR, borderRadius: '8px',
+        /* Всплывающая карточка темы: --dsw-radius-lg (16px). */
+        border: '1px solid ' + SEPARATOR, borderRadius: 'var(--dsw-radius-lg, 16px)',
         padding: '10px 12px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,.35)',
       }
       panel = h('div', { style: panelStyle },
@@ -274,7 +277,9 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
           onClick: function (event) { event.stopPropagation(); toggle() },
           disabled: busy,
           style: {
-            width: '100%', margin: '4px 0 8px', padding: '4px 8px', borderRadius: '6px',
+            width: '100%', margin: '4px 0 8px', padding: '4px 8px',
+            /* Кнопка темы обычного размера: --dsw-radius-md (12px). */
+            borderRadius: 'var(--dsw-radius-md, 12px)',
             cursor: busy ? 'default' : 'pointer', border: '1px solid ' + color,
             background: 'transparent', color: color, fontSize: '12px', lineHeight: '16px',
           },
@@ -294,6 +299,7 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
       onClick: function () { setOpen(!open) },
       style: {
         display: 'inline-flex', alignItems: 'center', gap: '4px',
+        /* Пилюля: тема рисует пилюли полным скруглением, токена для него нет. */
         padding: '2px 8px', borderRadius: '999px', cursor: 'pointer',
         border: '1px solid ' + color, background: 'transparent',
         color: color, fontSize: '11px', lineHeight: '16px', whiteSpace: 'nowrap',
