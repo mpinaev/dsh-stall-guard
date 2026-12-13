@@ -1,25 +1,36 @@
 {
   "name": "dsh-stall-guard",
-  "version": "0.1.9",
-  "description": "Отклоняет вызовы агента с долгим `timeout`, `sleep` дольше 5 секунд, долгим ожиданием фоновой задачи и долгим ожиданием другого агента: долгий срок рвёт операцию на середине, а простой тратит время вместо проверки результата.",
+  "version": "0.2.0",
+  "description": "Отклоняет вызовы агента с долгим `timeout`, `sleep` дольше 5 секунд, долгим ожиданием фоновой задачи и долгим ожиданием другого агента: долгий срок рвёт операцию на середине, а простой тратит время вместо проверки результата. Бейдж в шапке сессии показывает состояние проверки и число отказов и умеет её выключать; панель говорит по-русски, по-английски и по-китайски.",
   "type": "module",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./package.json": "./package.json"
   },
   "files": [
     "index.js",
+    "client.js",
     "README.md",
     "README.en.md",
     "README.zh.md",
     "docs",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "test"
   ],
   "engines": {
     "node": "^22.19.0 || >=24.0.0",
     "dsh": "^0.2.0-rc.1 || ^0.3.0-rc.1"
+  },
+  "scripts": {
+    "test": "node test/smoke.mjs"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
   },
   "keywords": [
     "dsh",
@@ -28,5 +39,14 @@
     "guard",
     "tools"
   ],
+  "author": "Michael A. Pinaev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mpinaev/dsh-stall-guard.git"
+  },
+  "homepage": "https://github.com/mpinaev/dsh-stall-guard#readme",
+  "bugs": {
+    "url": "https://github.com/mpinaev/dsh-stall-guard/issues"
+  },
   "license": "MIT"
 }
