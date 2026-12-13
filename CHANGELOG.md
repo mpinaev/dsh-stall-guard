@@ -2,7 +2,7 @@
 
 ## 13.12.2026 · 0.1.9
 
-Compatibility: DSH `0.3.0-rc.1` verified live.
+Compatibility: DSH `0.3.0-rc.1` verified live. Commit: `0c1d7d7`.
 
 - `engines.dsh` widened to `^0.2.0-rc.1 || ^0.3.0-rc.1`. On `0.3.0-rc.1` the
   old range made DSH disable the row:
