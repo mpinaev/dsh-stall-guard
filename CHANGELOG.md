@@ -1,5 +1,22 @@
 # Changelog
 
+## 13.12.2026 · 0.1.9
+
+Compatibility: DSH `0.3.0-rc.1` verified live.
+
+- `engines.dsh` widened to `^0.2.0-rc.1 || ^0.3.0-rc.1`. On `0.3.0-rc.1` the
+  old range made DSH disable the row:
+  `dsh: disabling profile plugin row "stall-guard": Plugin
+  dsh-stall-guard@0.1.8 is incompatible with dsh 0.3.0-rc.1: requirements
+  {"engines.dsh":"^0.2.0-rc.1"}` — the guard never ran.
+- Verified live on `0.3.0-rc.1`: the latest start has no disable line, and the
+  guard rejects `sleep 45` and `timeout 90 docker stop api` while a plain
+  `docker ps -a` passes. The same check fired on a real agent command during
+  the session, so the guard is wired into the tool pipeline, not just loaded.
+- A command that only *mentions* a long `timeout` inside quotes is still
+  rejected (a documented limit, seen live with a `node -e` snippet); the cost
+  is one rewritten call.
+
 ## 10.12.2026 · 0.1.8
 
 Commit: `a596220`.
