@@ -76,7 +76,7 @@ dsh plugin --profile web add @mpinaev/dsh-stall-guard
 冒烟测试不启动宿主：检查命令与等待解析、闸门、计数、面板路由和选择的保存。
 
 ```sh
-npm test        # 73 项断言：不用网络、不调用模型，只用一个临时目录
+npm test        # 74 项断言：不用网络、不调用模型，只用一个临时目录
 ```
 
 不启动宿主也能验证单条命令的解析：

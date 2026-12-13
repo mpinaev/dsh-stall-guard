@@ -88,7 +88,7 @@ The smoke test does not boot a host: it checks command and wait parsing, the
 gate, the counters, the panel routes and the saved choice.
 
 ```sh
-npm test        # 73 assertions: no network, no model, only a temp directory
+npm test        # 74 assertions: no network, no model, only a temp directory
 ```
 
 Inspect one command without a host:

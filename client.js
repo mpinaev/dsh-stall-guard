@@ -295,6 +295,9 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
 
     var chip = h('button', {
       type: 'button',
+      /* Класс бейджа: тема может задать им своё скругление. Лунная тема
+         ровняет бейджи в те же near-straight 5px, что и чипы в композере. */
+      className: 'st-badge',
       title: title,
       onClick: function () { setOpen(!open) },
       style: {
