@@ -53,7 +53,17 @@ user.
 
 ## Installation
 
-The plugin is local and not published to npm. Add a row to the profile patch
+From npm:
+
+```sh
+dsh plugin --profile web add @mpinaev/dsh-stall-guard
+```
+
+The package installs as a bundle: `cordis.patch.yml` inserts the row with the
+id `stall-guard`, and the `dsh.client.platform` declaration wires `client.js`
+into the web app. Restart `dsh web` after installing.
+
+For local development, add a row to the profile patch
 (`~/.dsh/profiles/web/cordis.patch.yml`):
 
 ```yaml
@@ -78,7 +88,7 @@ The smoke test does not boot a host: it checks command and wait parsing, the
 gate, the counters, the panel routes and the saved choice.
 
 ```sh
-npm test        # 71 assertions: no network, no model, only a temp directory
+npm test        # 73 assertions: no network, no model, only a temp directory
 ```
 
 Inspect one command without a host:

@@ -121,10 +121,12 @@ async function main() {
   const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 
   console.log('manifest')
-  eq('name', manifest.name, 'dsh-stall-guard')
+  eq('name', manifest.name, '@mpinaev/dsh-stall-guard')
   eq('version', manifest.version, '0.2.0')
   eq('host entry', manifest.exports['.'], './index.js')
   eq('client entry', manifest.exports['./client'], './client.js')
+  eq('bundle patch declared', manifest.dsh.bundle.patch, './cordis.patch.yml')
+  ok('patch file is packed', manifest.files.indexOf('cordis.patch.yml') !== -1)
   eq('client platform', manifest.dsh.client.platform, 'web')
   ok('client file is packed', manifest.files.indexOf('client.js') !== -1)
   ok('dsh range covers 0.3', /0\.3\.0-rc\.1/.test(manifest.engines.dsh))

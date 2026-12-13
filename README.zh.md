@@ -44,7 +44,16 @@
 
 ## 安装
 
-插件是本地包，没有发布到 npm。在 profile 补丁
+从 npm 安装：
+
+```sh
+dsh plugin --profile web add @mpinaev/dsh-stall-guard
+```
+
+包以 bundle 形式安装：`cordis.patch.yml` 插入 id 为 `stall-guard` 的节点，
+`dsh.client.platform` 声明把 `client.js` 接入网页界面。安装后请重启 `dsh web`。
+
+本地开发时，在 profile 补丁
 （`~/.dsh/profiles/web/cordis.patch.yml`）里加一行：
 
 ```yaml
@@ -67,7 +76,7 @@
 冒烟测试不启动宿主：检查命令与等待解析、闸门、计数、面板路由和选择的保存。
 
 ```sh
-npm test        # 71 项断言：不用网络、不调用模型，只用一个临时目录
+npm test        # 73 项断言：不用网络、不调用模型，只用一个临时目录
 ```
 
 不启动宿主也能验证单条命令的解析：

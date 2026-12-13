@@ -100,7 +100,7 @@ timeout 15 b` — тридцать пять секунд ожидания, от�
 ## Клиентская половина
 
 `client.js` — браузерный бандл в формате ModuleLoader
-(`window.__ModuleLoader__.load({ id: 'dsh-stall-guard', factory })`). Экспортирует
+(`window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory })`). Экспортирует
 `apply` и `inject = ['slots']`; слот один —
 `conversation.session.header.utilities`, id `stall-guard`, order 31.
 
@@ -116,7 +116,7 @@ timeout 15 b` — тридцать пять секунд ожидания, от�
 
 ## Проверка
 
-`npm test` прогоняет `test/smoke.mjs`: 71 проверка без сети и без модели.
+`npm test` прогоняет `test/smoke.mjs`: 73 проверки без сети и без модели.
 Покрыты разбор сроков и пауз, границы порогов, сумма в одной команде, ожидания
 `job_output` и `wait_agent`, гейт включён/выключен, счётчики, роуты (заголовок,
 `Origin`, методы, битое тело), сохранение выбора в файл и чтение его при

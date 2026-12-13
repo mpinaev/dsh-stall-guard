@@ -6,7 +6,7 @@ sources:
 # Клиентская половина
 
 `client.js` — браузерный бандл в формате ModuleLoader
-(`window.__ModuleLoader__.load({ id: 'dsh-stall-guard', factory })`).
+(`window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory })`).
 Экспортирует `apply` и `inject = ['slots']`; отдельной сборки не требует, DSH
 отдаёт файл как ревизию `plugins/??dsh-stall-guard/client.js`.
 

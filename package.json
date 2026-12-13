@@ -1,5 +1,5 @@
 {
-  "name": "dsh-stall-guard",
+  "name": "@mpinaev/dsh-stall-guard",
   "version": "0.2.0",
   "description": "Отклоняет вызовы агента с долгим `timeout`, `sleep` дольше 5 секунд, долгим ожиданием фоновой задачи и долгим ожиданием другого агента: долгий срок рвёт операцию на середине, а простой тратит время вместо проверки результата. Бейдж в шапке сессии показывает состояние проверки и число отказов и умеет её выключать; панель говорит по-русски, по-английски и по-китайски.",
   "type": "module",
@@ -12,6 +12,7 @@
   "files": [
     "index.js",
     "client.js",
+    "cordis.patch.yml",
     "README.md",
     "README.en.md",
     "README.zh.md",
@@ -28,9 +29,15 @@
     "test": "node test/smoke.mjs"
   },
   "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "keywords": [
     "dsh",

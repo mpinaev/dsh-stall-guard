@@ -12,7 +12,7 @@
 // Состояние живёт на хосте: выключение из панели действует и на агента, и
 // переживает перезапуск (файл `<DSH_HOME>/cache/stall-guard/state.json`).
 
-window.__ModuleLoader__.load({ id: 'dsh-stall-guard', factory: (require) => {
+window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require) => {
   var module = { exports: {} }
   var exports = module.exports
   var React = require('react')
