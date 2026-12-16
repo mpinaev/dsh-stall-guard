@@ -106,7 +106,7 @@ with the reason and the replacement action should come back. The badge shows
 | DSH version | State |
 |---|---|
 | `0.2.0-rc.1` … `<0.3.0` | supported |
-| `0.3.0-rc.1` … `<0.4.0` | supported, `0.3.0-rc.1` verified live |
+| `0.3.0-rc.1` … `<0.4.0` | supported, `0.3.0-rc.3` verified live |
 
 DSH disables the plugin when its declared range does not cover the running
 version. The range lives in `engines.dsh`; the host logs `ready: проверка
@@ -126,7 +126,7 @@ disabled.
 - The check state is shared by every session of the host; counters live since
   the start and are not split per session.
 
-How it works — see [docs/DETAIL.md](docs/DETAIL.md); module cards are in
+How it works — see [docs/architecture.md](docs/architecture.md); module cards are in
 [docs/modules/README.md](docs/modules/README.md).
 
 ## License

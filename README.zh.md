@@ -93,7 +93,7 @@ node -e "import('./index.js').then(m => console.log(m.inspectCommand('docker ps 
 | DSH 版本 | 状态 |
 |---|---|
 | `0.2.0-rc.1` … `<0.3.0` | 支持 |
-| `0.3.0-rc.1` … `<0.4.0` | 支持，`0.3.0-rc.1` 已在线验证 |
+| `0.3.0-rc.1` … `<0.4.0` | 支持，`0.3.0-rc.3` 已在线验证 |
 
 如果声明的范围不覆盖正在运行的版本，DSH 会停用插件。范围声明在 `engines.dsh`；
 启动时宿主会写一行 `ready: проверка включена…`——如果没有这一行，插件多半被停用了。
@@ -108,7 +108,7 @@ node -e "import('./index.js').then(m => console.log(m.inspectCommand('docker ps 
   仍可能作为后台任务继续跑。
 - 检查状态由宿主的所有会话共享；计数从启动时开始，不按会话拆分。
 
-实现细节见 [docs/DETAIL.md](docs/DETAIL.md)，模块卡片见
+实现细节见 [docs/architecture.md](docs/architecture.md)，模块卡片见
 [docs/modules/README.md](docs/modules/README.md)。
 
 ## 许可证
