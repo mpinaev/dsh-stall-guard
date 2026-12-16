@@ -4,6 +4,8 @@
 
 Compatibility: DSH `0.3.0-rc.3` verified live.
 
+Commit: `1c1223b`.
+
 - Плагин остаётся включённым на `0.3.0-rc.3`: в логе хоста есть строка
   `[stall-guard] ready`, а `/stall-guard/api/state` отвечает снимком состояния.
   Объявленный диапазон уже покрывает линию `0.3`, поэтому `engines.dsh` не
