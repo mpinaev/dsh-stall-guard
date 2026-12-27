@@ -4,6 +4,8 @@
 
 Compatibility: DSH `0.4.0-rc.1` verified live.
 
+Commit: `6fed1fc`.
+
 - `engines.dsh` расширен до `^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`, поэтому
   на `0.4.0-rc.1` плагин включается без исключения по версии.
 - Проверены использованные API: `ctx.tools.guard`, `ctx.webServer.register`,
