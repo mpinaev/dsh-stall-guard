@@ -107,6 +107,7 @@ with the reason and the replacement action should come back. The badge shows
 |---|---|
 | `0.2.0-rc.1` … `<0.3.0` | supported |
 | `0.3.0-rc.1` … `<0.4.0` | supported, `0.3.0-rc.3` verified live |
+| `0.4.0-rc.1` … `<0.5.0` | supported, `0.4.0-rc.1` verified live |
 
 DSH disables the plugin when its declared range does not cover the running
 version. The range lives in `engines.dsh`; the host logs `ready: проверка

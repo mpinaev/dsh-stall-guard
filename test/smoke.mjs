@@ -122,7 +122,7 @@ async function main() {
 
   console.log('manifest')
   eq('name', manifest.name, '@mpinaev/dsh-stall-guard')
-  eq('version', manifest.version, '0.2.3')
+  eq('version', manifest.version, '0.2.4')
   eq('host entry', manifest.exports['.'], './index.js')
   eq('client entry', manifest.exports['./client'], './client.js')
   eq('bundle patch declared', manifest.dsh.bundle.patch, './cordis.patch.yml')
@@ -130,7 +130,7 @@ async function main() {
   eq('client platform', manifest.dsh.client.platform, 'web')
   ok('client file is packed', manifest.files.indexOf('client.js') !== -1)
   ok('badge carries the theme badge class', readFileSync(new URL('client.js', root), 'utf8').indexOf("className: 'st-badge'") !== -1)
-  ok('dsh range covers 0.3', /0\.3\.0-rc\.1/.test(manifest.engines.dsh))
+  ok('dsh range covers 0.3 and 0.4', /0\.3\.0-rc\.1/.test(manifest.engines.dsh) && /0\.4\.0-rc\.1/.test(manifest.engines.dsh))
   ok('test script declared', manifest.scripts.test === 'node test/smoke.mjs')
 
   console.log('parseDuration')

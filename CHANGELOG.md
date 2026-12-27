@@ -1,5 +1,17 @@
 # Changelog
 
+## 27.12.2026 · 0.2.4
+
+Compatibility: DSH `0.4.0-rc.1` verified live.
+
+- `engines.dsh` расширен до `^0.2.0-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`, поэтому
+  на `0.4.0-rc.1` плагин включается без исключения по версии.
+- Проверены использованные API: `ctx.tools.guard`, `ctx.webServer.register`,
+  `ctx.effect` и слот `conversation.session.header.utilities`. Вживую: в логе
+  есть `[stall-guard] ready`, `/stall-guard/api/state` отвечает 200 с
+  `ok: true`, smoke-тест проходит 74 проверки.
+- Три README добавляют строку `0.4.0-rc.1` … `<0.5.0` как проверенную вживую.
+
 ## 16.12.2026 · 0.2.3
 
 Compatibility: DSH `0.3.0-rc.3` verified live.
