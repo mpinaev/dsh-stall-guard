@@ -59,7 +59,7 @@ dsh plugin --profile web add @mpinaev/dsh-stall-guard
 ```yaml
 - insert:
     - id: stall-guard
-      name: /home/dragon/Projects/dsh-stall-guard/index.js
+      name: /home/dragon/Projects/our-dsh-plugins/dsh-stall-guard/index.js
       config:
         enabled: true          # 还没有选择文件时的出厂状态
         # stateFile: /路径/state.json   # 默认 <DSH_HOME>/cache/stall-guard/state.json

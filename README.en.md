@@ -69,7 +69,7 @@ For local development, add a row to the profile patch
 ```yaml
 - insert:
     - id: stall-guard
-      name: /home/dragon/Projects/dsh-stall-guard/index.js
+      name: /home/dragon/Projects/our-dsh-plugins/dsh-stall-guard/index.js
       config:
         enabled: true          # factory state until a choice file exists
         # stateFile: /path/state.json   # defaults to <DSH_HOME>/cache/stall-guard/state.json
