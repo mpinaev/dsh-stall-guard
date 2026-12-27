@@ -27,6 +27,9 @@ and as the sum of deadlines and pauses in one command.
 | `job_output` | `wait: true` with `timeout_ms` above 15000 | A blocking wait is the same ten minutes, split into pieces. DSH reports a background job's completion by itself. |
 | `wait_agent` | `timeout_ms` above 15000 | The completion notice arrives in a later turn; waiting adds nothing. |
 
+The numbers in the table are factory defaults; the limits are edited in the
+badge panel.
+
 Lowercase `timeout` is deliberate: ssh's `ConnectTimeout=5` and systemd's
 `TimeoutStopSec=` pass through, because the letter differs and there is no space
 before the number.
@@ -41,15 +44,18 @@ the panel:
   restarting;
 - rejection counters by kind: long deadline, long pause, total wait, job wait,
   agent wait;
-- the current limits and the version of the loaded plugin;
+- editable limit fields: sleep pause, timeout deadline, total wait, job and
+  agent wait; Save writes them to the same state file, Defaults restores the
+  factory values;
+- the version of the loaded plugin;
 - `⟳` resets the counters, the language button cycles **EN → 中文 → RU** and the
   choice is remembered in the browser;
 - the default language is English, like the other plugins.
 
-Switching the check off applies to the whole host at once (all sessions), is
-saved to `<DSH_HOME>/cache/stall-guard/state.json` and survives a restart. The
-refusal texts stay in Russian: the model reads them in the same step, not the
-user.
+The on/off state and the limits apply to the whole host at once (all sessions),
+are saved to `<DSH_HOME>/cache/stall-guard/state.json` and survive a restart.
+The refusal texts stay in Russian: the model reads them in the same step, not
+the user.
 
 ## Installation
 
@@ -88,7 +94,7 @@ The smoke test does not boot a host: it checks command and wait parsing, the
 gate, the counters, the panel routes and the saved choice.
 
 ```sh
-npm test        # 74 assertions: no network, no model, only a temp directory
+npm test        # 88 host assertions + client smoke: no network, no model, only a temp directory
 ```
 
 Inspect one command without a host:

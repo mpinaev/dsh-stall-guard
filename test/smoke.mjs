@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  DEFAULT_THRESHOLDS,
   SLEEP_LIMIT_SECONDS,
   TIMEOUT_LIMIT_SECONDS,
   TOTAL_WAIT_LIMIT_SECONDS,
@@ -119,19 +120,21 @@ function call(handler, request) {
 
 async function main() {
   const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
+  const clientSource = readFileSync(new URL('client.js', root), 'utf8')
 
   console.log('manifest')
   eq('name', manifest.name, '@mpinaev/dsh-stall-guard')
-  eq('version', manifest.version, '0.2.4')
+  eq('version', manifest.version, '0.3.0')
   eq('host entry', manifest.exports['.'], './index.js')
   eq('client entry', manifest.exports['./client'], './client.js')
   eq('bundle patch declared', manifest.dsh.bundle.patch, './cordis.patch.yml')
   ok('patch file is packed', manifest.files.indexOf('cordis.patch.yml') !== -1)
   eq('client platform', manifest.dsh.client.platform, 'web')
   ok('client file is packed', manifest.files.indexOf('client.js') !== -1)
-  ok('badge carries the theme badge class', readFileSync(new URL('client.js', root), 'utf8').indexOf("className: 'st-badge'") !== -1)
+  ok('badge carries the theme badge class', clientSource.indexOf("className: 'st-badge'") !== -1)
+  ok('client has the settings fields', ['sleepLabel:', 'timeoutLabel:', 'totalLabel:', 'waitLabel:', 'save:'].every(function (key) { return clientSource.indexOf(key) !== -1 }))
   ok('dsh range covers 0.3 and 0.4', /0\.3\.0-rc\.1/.test(manifest.engines.dsh) && /0\.4\.0-rc\.1/.test(manifest.engines.dsh))
-  ok('test script declared', manifest.scripts.test === 'node test/smoke.mjs')
+  eq('test script declared', manifest.scripts.test, 'node test/smoke.mjs && node test/smoke-client.mjs')
 
   console.log('parseDuration')
   eq('seconds', parseDuration('5'), 5)
@@ -168,6 +171,10 @@ async function main() {
   eq('sleep threshold', SLEEP_LIMIT_SECONDS, 5)
   eq('timeout threshold', TIMEOUT_LIMIT_SECONDS, 30)
   eq('total threshold', TOTAL_WAIT_LIMIT_SECONDS, 30)
+  eq('default threshold object', DEFAULT_THRESHOLDS, { sleepSeconds: 5, timeoutSeconds: 30, totalSeconds: 30, waitMs: 15000 })
+  ok('custom sleep limit applies', /sleep/.test(inspectCommand('sleep 4', Object.assign({}, DEFAULT_THRESHOLDS, { sleepSeconds: 3 }))))
+  eq('custom sleep limit itself passes', inspectCommand('sleep 3', Object.assign({}, DEFAULT_THRESHOLDS, { sleepSeconds: 3 })), undefined)
+  ok('custom wait limit applies', /job_output/.test(inspectJobOutput({ wait: true, timeout_ms: 6000 }, Object.assign({}, DEFAULT_THRESHOLDS, { waitMs: 5000 }))))
 
   const dir = mkdtempSync(join(tmpdir(), 'stall-guard-test-'))
   const stateFile = join(dir, 'state.json')
@@ -226,12 +233,29 @@ async function main() {
     eq('reset clears total', answer.body.rejected, 0)
     eq('reset clears kinds', answer.body.counts.sleep, 0)
 
+    console.log('thresholds route')
+    const customThresholds = { sleepSeconds: 3, timeoutSeconds: 20, totalSeconds: 20, waitMs: 5000 }
+    answer = await call(handler, { method: 'GET', url: '/stall-guard/api/thresholds' })
+    eq('GET on thresholds is 405', answer.status, 405)
+    answer = await call(handler, { method: 'POST', url: '/stall-guard/api/thresholds', body: { thresholds: { sleepSeconds: 0 } } })
+    eq('zero threshold is 400', answer.status, 400)
+    answer = await call(handler, { method: 'POST', url: '/stall-guard/api/thresholds', body: 'not json' })
+    eq('broken thresholds json is 400', answer.status, 400)
+    answer = await call(handler, { method: 'POST', url: '/stall-guard/api/thresholds', body: { thresholds: customThresholds } })
+    eq('thresholds accepted', answer.status, 200)
+    eq('thresholds updated', answer.body.thresholds, customThresholds)
+    ok('custom threshold blocks sleep 4', /sleep/.test(h.state.guard({ name: 'bash', arguments: { command: 'sleep 4' } })))
+    eq('custom threshold passes sleep 3', h.state.guard({ name: 'bash', arguments: { command: 'sleep 3' } }), undefined)
+
     console.log('persistence')
     answer = await call(handler, { method: 'POST', url: '/stall-guard/api/enabled', body: { enabled: false } })
     const saved = JSON.parse(readFileSync(stateFile, 'utf8'))
     eq('choice written to file', saved.enabled, false)
-    const second = makeHarness()
+    eq('thresholds written to file', saved.thresholds, customThresholds)
+    const second = makeHarness(true)
     captureLog(function () { apply(second.ctx, { stateFile: stateFile }) })
+    const secondState = await call(second.state.routes[0].handler, { method: 'GET' })
+    eq('thresholds survive restart', secondState.body.thresholds, customThresholds)
     eq('choice survives restart', second.state.guard({ name: 'bash', arguments: { command: 'sleep 9' } }), undefined)
     const third = makeHarness()
     const thirdStart = captureLog(function () { apply(third.ctx, { stateFile: join(dir, 'fresh.json'), enabled: false }) })

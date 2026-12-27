@@ -68,34 +68,58 @@ const UNIT_SECONDS = { '': 1, s: 1, m: 60, h: 3600, d: 86400 }
 /** Ключи `timeout`, у которых значение идёт отдельным словом. */
 const TIMEOUT_OPTION_TAKES_VALUE = /^(?:-k|--kill-after|-s|--signal)$/
 
-const TIMEOUT_REASON =
-  `Команда отклонена: \`timeout\` со сроком больше ${TIMEOUT_LIMIT_SECONDS} секунд. ` +
-  'Долгий срок обрывает операцию на середине и оставляет систему в неизвестном состоянии, ' +
-  'а код возврата при этом теряется. Поставь срок не больше ' +
-  `${TIMEOUT_LIMIT_SECONDS} секунд или убери его совсем: systemctl и docker сами ждут ` +
-  'завершения. Если команда действительно может зависнуть, запусти её в фоне ' +
-  '(`run_in_background: true`) и забери вывод через `job_output`.'
-
-const SLEEP_REASON =
-  `Команда отклонена: пауза \`sleep\` в ней дольше ${SLEEP_LIMIT_SECONDS} секунд. ` +
-  'Сон — не проверка: деление паузы на части не помогает, считается сумма всех ' +
-  '`sleep` в команде. Проверь состояние командой (`ps`, `tail`, `docker ps`) или запусти ' +
-  'работу в фоне (`run_in_background: true`) и забери вывод через `job_output`.'
-
-const TOTAL_WAIT_REASON =
-  `Команда отклонена: суммарное ожидание (\`sleep\` плюс сроки \`timeout\`) больше ` +
-  `${TOTAL_WAIT_LIMIT_SECONDS} секунд. Каждый срок и каждая пауза по отдельности могут быть ` +
-  'короткими, но вместе они держат шаг в простое. Убери `timeout` и `sleep`, проверь ' +
-  'результат командой или запусти работу в фоне (`run_in_background: true`).'
-
-/** Короткий опрос фоновой задачи: до 15 секунд — это проверка, а не ожидание. */
+/** Короткий опрос фоновой задачи по умолчанию: 15 секунд — проверка, а не ожидание. */
 const QUICK_WAIT_MS = 15000
 
-const JOB_WAIT_REASON =
-  'Ожидание отклонено: `job_output` с `wait: true` дольше 15 секунд — это те же десять минут, ' +
-  'только по частям. О завершении фоновой задачи DSH сообщает сам; вызови `job_output` без ' +
-  'ожидания (`wait: false`), займись другой работой, и результат придёт следующим ходом. ' +
-  'Быстрая проверка допустима: `wait: true` с `timeout_ms` не больше 15000.'
+/**
+ * Заводские пределы. Их можно изменить из панели бейджа и сохранить в файле
+ * состояния; экспортированы, чтобы тесты и внешние проверки видели defaults.
+ */
+export const DEFAULT_THRESHOLDS = Object.freeze({
+  sleepSeconds: SLEEP_LIMIT_SECONDS,
+  timeoutSeconds: TIMEOUT_LIMIT_SECONDS,
+  totalSeconds: TOTAL_WAIT_LIMIT_SECONDS,
+  waitMs: QUICK_WAIT_MS,
+})
+
+/** Допустимые границы для каждого предела: защищают от нуля и абсурдных значений. */
+export const THRESHOLD_LIMITS = Object.freeze({
+  sleepSeconds: Object.freeze({ min: 1, max: 3600 }),
+  timeoutSeconds: Object.freeze({ min: 1, max: 3600 }),
+  totalSeconds: Object.freeze({ min: 1, max: 7200 }),
+  waitMs: Object.freeze({ min: 1000, max: 600000 }),
+})
+
+function timeoutReason(seconds) {
+  return `Команда отклонена: \`timeout\` со сроком больше ${seconds} секунд. ` +
+    'Долгий срок обрывает операцию на середине и оставляет систему в неизвестном состоянии, ' +
+    'а код возврата при этом теряется. Поставь срок не больше ' +
+    `${seconds} секунд или убери его совсем: systemctl и docker сами ждут ` +
+    'завершения. Если команда действительно может зависнуть, запусти её в фоне ' +
+    '(`run_in_background: true`) и забери вывод через `job_output`.'
+}
+
+function sleepReason(seconds) {
+  return `Команда отклонена: пауза \`sleep\` в ней дольше ${seconds} секунд. ` +
+    'Сон — не проверка: деление паузы на части не помогает, считается сумма всех ' +
+    '`sleep` в команде. Проверь состояние командой (`ps`, `tail`, `docker ps`) или запусти ' +
+    'работу в фоне (`run_in_background: true`) и забери вывод через `job_output`.'
+}
+
+function totalWaitReason(seconds) {
+  return `Команда отклонена: суммарное ожидание (\`sleep\` плюс сроки \`timeout\`) больше ` +
+    `${seconds} секунд. Каждый срок и каждая пауза по отдельности могут быть ` +
+    'короткими, но вместе они держат шаг в простое. Убери `timeout` и `sleep`, проверь ' +
+    'результат командой или запусти работу в фоне (`run_in_background: true`).'
+}
+
+function jobWaitReason(ms) {
+  return 'Ожидание отклонено: `job_output` с `wait: true` дольше ' + ms + ' мс — это те же ' +
+    'десять минут, только по частям. О завершении фоновой задачи DSH сообщает сам; вызови ' +
+    '`job_output` без ожидания (`wait: false`), займись другой работой, и результат придёт ' +
+    'следующим ходом. Быстрая проверка допустима: `wait: true` с `timeout_ms` не больше ' +
+    ms + '.'
+}
 
 /**
  * Разбирает один срок в секундах.
@@ -150,21 +174,21 @@ function sleepSeconds(rest) {
  * @param {string} command командная строка из аргументов инструмента
  * @returns {{kind: string, reason: string}|undefined} отказ или undefined
  */
-function commandVerdict(command) {
+function commandVerdict(command, thresholds = DEFAULT_THRESHOLDS) {
   if (typeof command !== 'string') return
   let totalTimeout = 0
   for (const match of command.matchAll(TIMEOUT_WORD)) {
     const seconds = timeoutSeconds(command.slice(match.index + match[0].length))
     if (seconds === undefined) continue
-    if (seconds > TIMEOUT_LIMIT_SECONDS) return { kind: 'timeout', reason: TIMEOUT_REASON }
+    if (seconds > thresholds.timeoutSeconds) return { kind: 'timeout', reason: timeoutReason(thresholds.timeoutSeconds) }
     totalTimeout += seconds
   }
   let totalSleep = 0
   for (const match of command.matchAll(SLEEP_WORD)) {
     totalSleep += sleepSeconds(command.slice(match.index + match[0].length))
   }
-  if (totalSleep > SLEEP_LIMIT_SECONDS) return { kind: 'sleep', reason: SLEEP_REASON }
-  if (totalTimeout + totalSleep > TOTAL_WAIT_LIMIT_SECONDS) return { kind: 'total', reason: TOTAL_WAIT_REASON }
+  if (totalSleep > thresholds.sleepSeconds) return { kind: 'sleep', reason: sleepReason(thresholds.sleepSeconds) }
+  if (totalTimeout + totalSleep > thresholds.totalSeconds) return { kind: 'total', reason: totalWaitReason(thresholds.totalSeconds) }
 }
 
 /**
@@ -172,8 +196,8 @@ function commandVerdict(command) {
  * @param {string} command командная строка из аргументов инструмента
  * @returns {string|undefined} причина отказа или undefined, когда команда чистая
  */
-export function inspectCommand(command) {
-  const verdict = commandVerdict(command)
+export function inspectCommand(command, thresholds) {
+  const verdict = commandVerdict(command, thresholds)
   return verdict === undefined ? undefined : verdict.reason
 }
 
@@ -183,10 +207,10 @@ export function inspectCommand(command) {
  * @param {Record<string, unknown>} args аргументы вызова `job_output`
  * @returns {{kind: string, reason: string}|undefined} отказ или undefined
  */
-function jobOutputVerdict(args) {
+function jobOutputVerdict(args, thresholds = DEFAULT_THRESHOLDS) {
   if (args.wait !== true) return
-  const timeout = typeof args.timeout_ms === 'number' ? args.timeout_ms : QUICK_WAIT_MS
-  if (timeout > QUICK_WAIT_MS) return { kind: 'job_output', reason: JOB_WAIT_REASON }
+  const timeout = typeof args.timeout_ms === 'number' ? args.timeout_ms : thresholds.waitMs
+  if (timeout > thresholds.waitMs) return { kind: 'job_output', reason: jobWaitReason(thresholds.waitMs) }
 }
 
 /**
@@ -194,24 +218,25 @@ function jobOutputVerdict(args) {
  * @param {Record<string, unknown>} args аргументы вызова `job_output`
  * @returns {string|undefined} причина отказа или undefined, когда вызов короткий
  */
-export function inspectJobOutput(args) {
-  const verdict = jobOutputVerdict(args)
+export function inspectJobOutput(args, thresholds) {
+  const verdict = jobOutputVerdict(args, thresholds)
   return verdict === undefined ? undefined : verdict.reason
 }
 
-const WAIT_AGENT_REASON =
-  'Ожидание отклонено: `wait_agent` дольше 15 секунд. Уведомление о завершении работы ' +
-  'приходит само, отдельным ходом; сидеть в ожидании незачем. Вернись к своему шагу, а ' +
-  'если ждать действительно нечего — так и скажи вместо простоя.'
+function waitAgentReason(ms) {
+  return 'Ожидание отклонено: `wait_agent` дольше ' + ms + ' мс. Уведомление о завершении работы ' +
+    'приходит само, отдельным ходом; сидеть в ожидании незачем. Вернись к своему шагу, а ' +
+    'если ждать действительно нечего — так и скажи вместо простоя.'
+}
 
 /**
  * Проверяет аргументы ожидания ответа другого агента.
  * @param {Record<string, unknown>} args аргументы вызова `wait_agent`
  * @returns {{kind: string, reason: string}|undefined} отказ или undefined
  */
-function waitAgentVerdict(args) {
-  const timeout = typeof args.timeout_ms === 'number' ? args.timeout_ms : QUICK_WAIT_MS
-  if (timeout > QUICK_WAIT_MS) return { kind: 'wait_agent', reason: WAIT_AGENT_REASON }
+function waitAgentVerdict(args, thresholds = DEFAULT_THRESHOLDS) {
+  const timeout = typeof args.timeout_ms === 'number' ? args.timeout_ms : thresholds.waitMs
+  if (timeout > thresholds.waitMs) return { kind: 'wait_agent', reason: waitAgentReason(thresholds.waitMs) }
 }
 
 /**
@@ -219,8 +244,8 @@ function waitAgentVerdict(args) {
  * @param {Record<string, unknown>} args аргументы вызова `wait_agent`
  * @returns {string|undefined} причина отказа или undefined, когда ожидание короткое
  */
-export function inspectWaitAgent(args) {
-  const verdict = waitAgentVerdict(args)
+export function inspectWaitAgent(args, thresholds) {
+  const verdict = waitAgentVerdict(args, thresholds)
   return verdict === undefined ? undefined : verdict.reason
 }
 
@@ -229,34 +254,73 @@ function defaultStateFile() {
   return join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'cache', 'stall-guard', 'state.json')
 }
 
+/** Проверяет, что значение предела — целое число в допустимых границах. */
+function isThresholdValue(key, value) {
+  const limits = THRESHOLD_LIMITS[key]
+  return !!limits && Number.isInteger(value) && value >= limits.min && value <= limits.max
+}
+
 /**
- * Читает сохранённый выбор. undefined — выбора ещё не было, работает конфиг.
+ * Читает сохранённое состояние. undefined — выбора ещё не было, работает
+ * заводская настройка или конфиг профиля.
  * @param {string} file путь к файлу состояния
- * @returns {boolean|undefined} включена ли проверка
+ * @returns {{enabled?: boolean, thresholds?: Record<string, number>}} сохранённое
  */
-function readSavedEnabled(file) {
+function readSavedState(file) {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8'))
-    return typeof parsed.enabled === 'boolean' ? parsed.enabled : undefined
+    const out = {}
+    if (parsed && typeof parsed.enabled === 'boolean') out.enabled = parsed.enabled
+    if (parsed && parsed.thresholds && typeof parsed.thresholds === 'object') {
+      const thresholds = {}
+      for (const key of Object.keys(DEFAULT_THRESHOLDS)) {
+        if (isThresholdValue(key, parsed.thresholds[key])) thresholds[key] = parsed.thresholds[key]
+      }
+      if (Object.keys(thresholds).length > 0) out.thresholds = thresholds
+    }
+    return out
   } catch (error) {
-    return undefined
+    return {}
   }
 }
 
 /**
- * Сохраняет выбор. Ошибка записи не ломает проверку: состояние живёт в памяти.
+ * Сохраняет выбор и пределы. Ошибка записи не ломает проверку: состояние
+ * живёт в памяти.
  * @param {string} file путь к файлу состояния
  * @param {boolean} enabled новое состояние
+ * @param {Record<string, number>} thresholds текущие пределы
  * @returns {boolean} записалось ли
  */
-function writeSavedEnabled(file, enabled) {
+function writeSavedState(file, enabled, thresholds) {
   try {
     mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, JSON.stringify({ enabled: enabled, at: new Date().toISOString() }))
+    writeFileSync(file, JSON.stringify({ enabled: enabled, thresholds: thresholds, at: new Date().toISOString() }))
     return true
   } catch (error) {
     return false
   }
+}
+
+/**
+ * Разбирает обновление пределов из тела POST: либо `{ thresholds: {...} }`,
+ * либо плоский объект. Принимает частичное обновление, но отвергает мусор.
+ * @param {unknown} body тело запроса
+ * @returns {{update?: Record<string, number>, error?: string}} разобранное
+ */
+function readThresholdsUpdate(body) {
+  const source = body && typeof body === 'object' && body.thresholds && typeof body.thresholds === 'object' && !Array.isArray(body.thresholds)
+    ? body.thresholds
+    : body
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return { error: 'thresholds must be an object' }
+  const update = {}
+  for (const key of Object.keys(DEFAULT_THRESHOLDS)) {
+    if (!Object.prototype.hasOwnProperty.call(source, key)) continue
+    if (!isThresholdValue(key, source[key])) return { error: 'invalid threshold: ' + key }
+    update[key] = source[key]
+  }
+  if (Object.keys(update).length === 0) return { error: 'no thresholds' }
+  return { update: update }
 }
 
 /** Запрос пришёл со страницы самого хоста: чужой сайт не подделает Origin. */
@@ -310,17 +374,19 @@ function readJsonBody(req, limit) {
 export function apply(ctx, config = {}) {
   const cfg = config && typeof config === 'object' ? config : {}
   const stateFile = typeof cfg.stateFile === 'string' && cfg.stateFile ? cfg.stateFile : defaultStateFile()
-  const saved = readSavedEnabled(stateFile)
+  const saved = readSavedState(stateFile)
   /* Файл главнее конфига: в нём выбор пользователя, а конфиг — заводская настройка. */
-  let enabled = saved === undefined ? cfg.enabled !== false : saved
+  let enabled = cfg.enabled !== false
+  if (saved.enabled !== undefined) enabled = saved.enabled
   const counts = Object.assign({}, EMPTY_COUNTS)
   const since = Date.now()
-  const thresholds = {
-    sleepSeconds: SLEEP_LIMIT_SECONDS,
-    timeoutSeconds: TIMEOUT_LIMIT_SECONDS,
-    totalSeconds: TOTAL_WAIT_LIMIT_SECONDS,
-    waitMs: QUICK_WAIT_MS,
+  const thresholds = Object.assign({}, DEFAULT_THRESHOLDS)
+  if (cfg.thresholds && typeof cfg.thresholds === 'object') {
+    for (const key of Object.keys(DEFAULT_THRESHOLDS)) {
+      if (isThresholdValue(key, cfg.thresholds[key])) thresholds[key] = cfg.thresholds[key]
+    }
   }
+  if (saved.thresholds) Object.assign(thresholds, saved.thresholds)
 
   function log(text) {
     /* Строку старта пишем в stdout: экспортёры лога подключаются позже первых
@@ -342,13 +408,22 @@ export function apply(ctx, config = {}) {
       rejected: rejectedTotal(),
       counts: Object.assign({}, counts),
       thresholds: Object.assign({}, thresholds),
+      defaults: Object.assign({}, DEFAULT_THRESHOLDS),
     }
   }
 
   function setEnabled(value) {
     enabled = value === true
-    writeSavedEnabled(stateFile, enabled)
+    writeSavedState(stateFile, enabled, thresholds)
     log('проверка ' + (enabled ? 'включена' : 'выключена') + ' из панели')
+    return snapshot()
+  }
+
+  function setThresholds(update) {
+    Object.assign(thresholds, update)
+    writeSavedState(stateFile, enabled, thresholds)
+    log('пределы: sleep ' + thresholds.sleepSeconds + ' с, timeout ' + thresholds.timeoutSeconds +
+      ' с, всего ' + thresholds.totalSeconds + ' с, ожидание ' + thresholds.waitMs + ' мс')
     return snapshot()
   }
 
@@ -357,9 +432,9 @@ export function apply(ctx, config = {}) {
     const args = exec.arguments
     if (!args || typeof args !== 'object') return
     let verdict
-    if (exec.name === 'bash' || exec.name === 'pwsh') verdict = commandVerdict(args.command)
-    else if (exec.name === 'job_output') verdict = jobOutputVerdict(args)
-    else if (exec.name === 'wait_agent') verdict = waitAgentVerdict(args)
+    if (exec.name === 'bash' || exec.name === 'pwsh') verdict = commandVerdict(args.command, thresholds)
+    else if (exec.name === 'job_output') verdict = jobOutputVerdict(args, thresholds)
+    else if (exec.name === 'wait_agent') verdict = waitAgentVerdict(args, thresholds)
     if (verdict === undefined) return
     counts[verdict.kind] += 1
     return verdict.reason
@@ -390,6 +465,17 @@ export function apply(ctx, config = {}) {
       readJsonBody(req, 1024).then(function (body) {
         if (!body || typeof body.enabled !== 'boolean') return send(res, { ok: false, error: 'enabled must be a boolean' }, 400)
         send(res, setEnabled(body.enabled))
+      }, function (error) {
+        send(res, { ok: false, error: String((error && error.message) || error) }, 400)
+      })
+      return
+    }
+    if (url.indexOf('/api/thresholds') !== -1) {
+      if (method !== 'POST') return send(res, { ok: false, error: 'POST required' }, 405)
+      readJsonBody(req, 2048).then(function (body) {
+        const parsed = readThresholdsUpdate(body)
+        if (parsed.error) return send(res, { ok: false, error: parsed.error }, 400)
+        send(res, setThresholds(parsed.update))
       }, function (error) {
         send(res, { ok: false, error: String((error && error.message) || error) }, 400)
       })

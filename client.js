@@ -48,7 +48,15 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
       countsTitle: 'Rejections since start',
       kinds: { timeout: 'long deadline', sleep: 'long pause', total: 'total wait', job_output: 'job wait', wait_agent: 'agent wait' },
       limits: 'Limits',
-      limitsText: 'pause ≤5 s, deadline ≤30 s, total ≤30 s, wait ≤15 s',
+      sleepLabel: 'Sleep pause, s',
+      timeoutLabel: 'Timeout deadline, s',
+      totalLabel: 'Total wait, s',
+      waitLabel: 'Job/agent wait, ms',
+      save: 'Save',
+      saved: 'Settings saved',
+      defaults: 'Defaults',
+      defaultsDone: 'Defaults restored',
+      invalid: 'Check the numbers',
       reset: 'Reset counters',
       resetDone: 'Counters reset',
       failed: 'The host did not answer',
@@ -71,7 +79,15 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
       countsTitle: '启动以来的拒绝次数',
       kinds: { timeout: '超长时限', sleep: '超长暂停', total: '总等待', job_output: '任务等待', wait_agent: '代理等待' },
       limits: '上限',
-      limitsText: '暂停 ≤5 秒，时限 ≤30 秒，总等待 ≤30 秒，等待 ≤15 秒',
+      sleepLabel: 'sleep 暂停，秒',
+      timeoutLabel: 'timeout 时限，秒',
+      totalLabel: '总等待，秒',
+      waitLabel: '任务/代理等待，毫秒',
+      save: '保存',
+      saved: '设置已保存',
+      defaults: '默认值',
+      defaultsDone: '已恢复默认值',
+      invalid: '请检查数字',
       reset: '重置计数',
       resetDone: '计数已重置',
       failed: '宿主未响应',
@@ -94,7 +110,15 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
       countsTitle: 'Отказы с момента старта',
       kinds: { timeout: 'долгий срок', sleep: 'долгая пауза', total: 'суммарное ожидание', job_output: 'ожидание задачи', wait_agent: 'ожидание агента' },
       limits: 'Пределы',
-      limitsText: 'пауза ≤5 с, срок ≤30 с, сумма ≤30 с, ожидание ≤15 с',
+      sleepLabel: 'Пауза sleep, с',
+      timeoutLabel: 'Срок timeout, с',
+      totalLabel: 'Суммарное ожидание, с',
+      waitLabel: 'Ожидание задачи/агента, мс',
+      save: 'Сохранить',
+      saved: 'Настройки сохранены',
+      defaults: 'По умолчанию',
+      defaultsDone: 'Заводские значения',
+      invalid: 'Проверьте числа',
       reset: 'Сбросить счётчики',
       resetDone: 'Счётчики сброшены',
       failed: 'Хост не ответил',
@@ -200,6 +224,9 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
     var n = React.useState('')
     var note = n[0]
     var setNote = n[1]
+    var d = React.useState(null)
+    var draft = d[0]
+    var setDraft = d[1]
 
     var load = React.useCallback(function () {
       fetchState().then(function (payload) {
@@ -236,6 +263,78 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
         setNote(M.resetDone)
         setTimeout(function () { setNote('') }, 4000)
       })
+    }
+
+    function valueOf(key) {
+      if (draft && Object.prototype.hasOwnProperty.call(draft, key)) return draft[key]
+      var t = (data && data.thresholds) || {}
+      return t[key] === undefined ? '' : String(t[key])
+    }
+
+    function changeThreshold(key, value) {
+      var next = Object.assign({}, draft || {})
+      next[key] = value
+      setDraft(next)
+      setNote('')
+    }
+
+    function saveValues(values, doneText) {
+      if (busy) return
+      setBusy(true)
+      postJson('thresholds', { thresholds: values }).then(function (payload) {
+        setBusy(false)
+        if (!payload || !payload.ok) { setNote(M.failed); return }
+        setData(payload)
+        setDraft(null)
+        setNote(doneText)
+        setTimeout(function () { setNote('') }, 4000)
+      })
+    }
+
+    function saveThresholds() {
+      var keys = ['sleepSeconds', 'timeoutSeconds', 'totalSeconds', 'waitMs']
+      var values = {}
+      for (var i = 0; i < keys.length; i++) {
+        var raw = valueOf(keys[i])
+        var num = Number(raw)
+        if (raw === '' || !isFinite(num) || Math.floor(num) !== num || num <= 0) {
+          setNote(M.invalid)
+          return
+        }
+        values[keys[i]] = num
+      }
+      saveValues(values, M.saved)
+    }
+
+    function resetThresholds() {
+      var defaults = data && data.defaults
+      if (!defaults) { setNote(M.failed); return }
+      saveValues({
+        sleepSeconds: defaults.sleepSeconds,
+        timeoutSeconds: defaults.timeoutSeconds,
+        totalSeconds: defaults.totalSeconds,
+        waitMs: defaults.waitMs,
+      }, M.defaultsDone)
+    }
+
+    function fieldRow(label, key) {
+      return h('label', {
+        style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '1px 0', color: MUTED },
+      },
+        h('span', null, label),
+        h('input', {
+          type: 'number',
+          value: valueOf(key),
+          min: 1,
+          step: key === 'waitMs' ? 1000 : 1,
+          onChange: function (event) { changeThreshold(key, event.target.value) },
+          style: {
+            width: '82px', padding: '2px 5px', boxSizing: 'border-box',
+            borderRadius: 'var(--dsw-radius-sm, 8px)',
+            border: '1px solid ' + SEPARATOR, background: 'transparent',
+            color: TEXT, fontSize: '11px', lineHeight: '16px',
+          },
+        }))
     }
 
     var counts = (data && data.counts) || {}
@@ -287,7 +386,24 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
         !on ? h('div', { style: { color: MUTED, marginBottom: '6px' } }, M.offHint) : null,
         h('div', { style: { fontWeight: 600, margin: '6px 0 4px' } }, M.countsTitle),
         countRows,
-        h('div', { style: { marginTop: '6px', color: MUTED } }, M.limits + ': ' + M.limitsText),
+        h('div', { style: { fontWeight: 600, margin: '8px 0 4px' } }, M.limits),
+        fieldRow(M.sleepLabel, 'sleepSeconds'),
+        fieldRow(M.timeoutLabel, 'timeoutSeconds'),
+        fieldRow(M.totalLabel, 'totalSeconds'),
+        fieldRow(M.waitLabel, 'waitMs'),
+        h('div', { style: { display: 'flex', gap: '6px', marginTop: '6px' } },
+          h('button', {
+            type: 'button',
+            onClick: function (event) { event.stopPropagation(); saveThresholds() },
+            disabled: busy,
+            style: Object.assign(smallButtonStyle(), { height: '24px', padding: '0 8px' }),
+          }, busy ? M.busy : M.save),
+          h('button', {
+            type: 'button',
+            onClick: function (event) { event.stopPropagation(); resetThresholds() },
+            disabled: busy,
+            style: Object.assign(smallButtonStyle(), { height: '24px', padding: '0 8px' }),
+          }, M.defaults)),
         h('div', { style: { marginTop: '6px', color: MUTED } },
           M.version + ' ' + ((data && data.version) || M.dash)),
         note ? h('div', { style: { marginTop: '4px', color: ON_COLOR } }, note) : null)
@@ -299,7 +415,10 @@ window.__ModuleLoader__.load({ id: '@mpinaev/dsh-stall-guard', factory: (require
          ровняет бейджи в те же near-straight 5px, что и чипы в композере. */
       className: 'st-badge',
       title: title,
-      onClick: function () { setOpen(!open) },
+      onClick: function () {
+        if (open) { setDraft(null); setNote('') }
+        setOpen(!open)
+      },
       style: {
         display: 'inline-flex', alignItems: 'center', gap: '4px',
         /* Пилюля: тема рисует пилюли полным скруглением, токена для него нет. */
