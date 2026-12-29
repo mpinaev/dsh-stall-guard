@@ -124,7 +124,7 @@ async function main() {
 
   console.log('manifest')
   eq('name', manifest.name, '@mpinaev/dsh-stall-guard')
-  eq('version', manifest.version, '0.3.0')
+  eq('version', manifest.version, '0.3.1')
   eq('host entry', manifest.exports['.'], './index.js')
   eq('client entry', manifest.exports['./client'], './client.js')
   eq('bundle patch declared', manifest.dsh.bundle.patch, './cordis.patch.yml')
